@@ -1,0 +1,64 @@
+#define VBE_FB ((unsigned int*) 0xFD000000)
+#define SCREEN_WIDTH 1024
+#define SCREEN_HEIGHT 768
+
+// Fonte bitmap simples 8x8 contendo caracteres essenciais
+static const unsigned char font8x8_basic[128][8] = {
+    ['P'] = {0x7C, 0x66, 0x66, 0x7C, 0x60, 0x60, 0x60, 0x00},
+    ['A'] = {0x18, 0x3C, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x00},
+    ['N'] = {0x66, 0x76, 0x7E, 0x7E, 0x6E, 0x66, 0x66, 0x00},
+    ['I'] = {0x3C, 0x18, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00},
+    ['C'] = {0x3C, 0x66, 0x60, 0x60, 0x60, 0x66, 0x3C, 0x00},
+    ['!'] = {0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x18, 0x00},
+    ['D'] = {0x78, 0x6C, 0x66, 0x66, 0x66, 0x6C, 0x78, 0x00},
+    ['e'] = {0x00, 0x00, 0x3C, 0x66, 0x7E, 0x60, 0x3C, 0x00},
+    ['t'] = {0x10, 0x30, 0x7C, 0x30, 0x30, 0x34, 0x18, 0x00},
+    ['a'] = {0x00, 0x00, 0x3C, 0x06, 0x3E, 0x66, 0x3E, 0x00},
+    ['i'] = {0x18, 0x00, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00},
+    ['l'] = {0x38, 0x18, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00},
+    ['s'] = {0x00, 0x00, 0x3C, 0x60, 0x3C, 0x06, 0x3C, 0x00},
+    [':'] = {0x00, 0x18, 0x18, 0x00, 0x18, 0x18, 0x00, 0x00},
+    [' '] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
+};
+
+// Desenha um único caractere na tela
+void draw_char(char c, int x, int y, unsigned int color) {
+    unsigned char* glyph = (unsigned char*)font8x8_basic[(unsigned char)c];
+    for (int cy = 0; cy < 8; cy++) {
+        for (int cx = 0; cx < 8; cx++) {
+            if (glyph[cy] & (1 << (7 - cx))) {
+                VBE_FB[(y + cy) * SCREEN_WIDTH + (x + cx)] = color;
+            }
+        }
+    }
+}
+
+// Desenha uma string de texto na tela
+void draw_string(const char* str, int x, int y, unsigned int color) {
+    int cur_x = x;
+    for (int i = 0; str[i] != '\0'; i++) {
+        draw_char(str[i], cur_x, y, color);
+        cur_x += 8; // Avança 8 pixels para o próximo caractere
+    }
+}
+
+// Executa a tela fatal do Civ OS
+void kpanic(const char* details) {
+    // Interrompe qualquer instrução do processador
+    __asm__ __volatile__("cli");
+
+    // Limpa a tela com tom vermelho escuro (0x00880000)
+    for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; i++) {
+        VBE_FB[i] = 0x00880000;
+    }
+
+    // Escreve os textos de pânico em branco puro (0x00FFFFFF)
+    draw_string("PANIC!!!", 50, 50, 0x00FFFFFF);
+    draw_string("Details:", 50, 70, 0x00FFFFFF);
+    draw_string(details, 120, 70, 0x00FFFFFF);
+
+    // Trava o hardware em loop de hibernação segura
+    while(1) {
+        __asm__ __volatile__("hlt");
+    }
+}
